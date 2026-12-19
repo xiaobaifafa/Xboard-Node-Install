@@ -79,7 +79,7 @@ type KernelOverride struct {
 //
 //	runtime:
 //	  gomemlimit: "30MiB"   # soft RSS cap; GC becomes more aggressive above this
-//	  gogc: 50              # halve GC target → lower peak RSS, slightly more CPU
+//	  gogc: 50              # halve GC target 鈫?lower peak RSS, slightly more CPU
 type RuntimeConfig struct {
 	// GoMemLimit is a human-readable soft memory limit passed to runtime/debug.SetMemoryLimit.
 	// Valid suffixes: B, KiB, MiB, GiB, TiB.  Empty = no limit (default).
@@ -87,7 +87,7 @@ type RuntimeConfig struct {
 	GoMemLimit string `yaml:"gomemlimit"`
 
 	// GoGCPercent overrides GOGC (default 100).
-	// Lower values (e.g. 50) trigger GC more often → lower memory, slightly higher CPU.
+	// Lower values (e.g. 50) trigger GC more often 鈫?lower memory, slightly higher CPU.
 	// 0 means "use the default (100)".
 	GoGCPercent int `yaml:"gogc"`
 }
@@ -128,6 +128,11 @@ type KernelConfig struct {
 	// Defaults to config_dir when empty. You only need to set this if your
 	// geo database files live somewhere other than config_dir.
 	GeoDataDir string `yaml:"geo_data_dir"`
+	SplitPeerID     uint8  `yaml:"split_peer_id"`
+	SplitMeshListen string `yaml:"split_mesh_listen"`
+	SplitMeshRemote string `yaml:"split_mesh_remote"`
+	SplitMeshSecret string `yaml:"split_mesh_secret"`
+	SplitFallback   string `yaml:"split_fallback"`
 
 	// CustomOutbound adds outbound entries to the generated kernel config.
 	// Each item is a raw kernel-native outbound object (sing-box or xray format).
@@ -154,7 +159,7 @@ type CertConfig struct {
 	HTTPPort int    `yaml:"http_port"` // port for HTTP-01 challenge (default: 80)
 
 	// CertMode selects the TLS certificate strategy:
-	//   ""       - auto-detect: if CertFile is set → file; if AutoTLS → http; else none
+	//   ""       - auto-detect: if CertFile is set 鈫?file; if AutoTLS 鈫?http; else none
 	//   "http"   - ACME HTTP-01 challenge (requires port 80)
 	//   "dns"    - ACME DNS-01 challenge (requires DNSProvider + DNSEnv)
 	//   "self"   - generate a self-signed certificate (valid 10 years)
@@ -217,7 +222,7 @@ func LoadRoot(path string) (*RootConfig, error) {
 	}
 
 	// Derive default base directory from the config file's location so that
-	// data (certs, sing-box cache, …) lives next to the config file when
+	// data (certs, sing-box cache, 鈥? lives next to the config file when
 	// config_dir is not explicitly set. This makes non-root / dev deployments
 	// work without any extra configuration.
 	baseDir := configBaseDir(path)
@@ -225,7 +230,7 @@ func LoadRoot(path string) (*RootConfig, error) {
 	rc.applyEnvOverrides()
 	rc.resolveEnvRefs()
 
-	// Compute stable instance IDs early — they're content-based (derived from
+	// Compute stable instance IDs early 鈥?they're content-based (derived from
 	// panel URL + machine/node ID), so reordering instances in the YAML doesn't
 	// cause data-directory mix-ups. Must run before setDefaultsFrom which uses
 	// InstanceID to derive per-instance config_dir.
@@ -299,7 +304,7 @@ func (rc *RootConfig) assignInstanceIDs() error {
 
 // configBaseDir resolves the canonical base directory from the config file path.
 // This directory is used as the default for config_dir when not explicitly set,
-// so that data (certs, sing-box cache, …) lives next to the config file.
+// so that data (certs, sing-box cache, 鈥? lives next to the config file.
 func configBaseDir(configPath string) string {
 	abs, err := filepath.Abs(configPath)
 	if err != nil {
@@ -494,7 +499,7 @@ func (c *Config) inheritFrom(parent *Config) {
 	if c.Runtime.GoMemLimit == "" {
 		c.Runtime.GoMemLimit = parent.Runtime.GoMemLimit
 	}
-	// Kernel (NOT config_dir — each instance needs unique dir)
+	// Kernel (NOT config_dir 鈥?each instance needs unique dir)
 	if c.Kernel.Type == "" {
 		c.Kernel.Type = parent.Kernel.Type
 	}
@@ -513,7 +518,7 @@ func (c *Config) inheritFrom(parent *Config) {
 	if len(c.Kernel.CustomRoute) == 0 {
 		c.Kernel.CustomRoute = parent.Kernel.CustomRoute
 	}
-	// Cert (NOT cert_dir — derived from config_dir later)
+	// Cert (NOT cert_dir 鈥?derived from config_dir later)
 	if c.Cert.CertMode == "" {
 		c.Cert.CertMode = parent.Cert.CertMode
 	}
@@ -546,7 +551,7 @@ func (c *Config) inheritFrom(parent *Config) {
 	}
 	// Only inherit AutoTLS when the child has no explicit cert configuration.
 	// A child with cert_mode, cert_file, or cert_content explicitly chooses
-	// its own cert strategy — inheriting auto_tls would override that choice.
+	// its own cert strategy 鈥?inheriting auto_tls would override that choice.
 	childHasCertConfig := c.Cert.CertMode != "" || c.Cert.CertFile != "" || c.Cert.CertContent != ""
 	if !childHasCertConfig && !c.Cert.AutoTLS && parent.Cert.AutoTLS {
 		c.Cert.AutoTLS = parent.Cert.AutoTLS
@@ -720,7 +725,7 @@ func (c *Config) validate() error {
 		}
 	}
 	switch c.Kernel.Type {
-	case "singbox", "xray":
+	case "singbox", "xray", "splitanytls":
 	default:
 		return fmt.Errorf("kernel.type must be 'singbox' or 'xray', got '%s'", c.Kernel.Type)
 	}
@@ -747,7 +752,7 @@ func (c *Config) ExpandNodes() []*Config {
 
 	result := make([]*Config, 0, len(c.Nodes))
 	for _, entry := range c.Nodes {
-		nodeCfg := *c // shallow copy — safe because slices/maps are not mutated
+		nodeCfg := *c // shallow copy 鈥?safe because slices/maps are not mutated
 		nodeCfg.Nodes = nil
 		nodeCfg.Panel.NodeID = entry.NodeID
 		nodeCfg.Panel.NodeType = entry.NodeType
@@ -757,7 +762,7 @@ func (c *Config) ExpandNodes() []*Config {
 			if entry.Kernel.ConfigDir != "" {
 				nodeCfg.Kernel.ConfigDir = entry.Kernel.ConfigDir
 				if nodeCfg.Kernel.GeoDataDir == c.Kernel.ConfigDir {
-					// GeoDataDir was defaulted to ConfigDir — keep it pointing at
+					// GeoDataDir was defaulted to ConfigDir 鈥?keep it pointing at
 					// the new ConfigDir unless the user set it explicitly.
 					nodeCfg.Kernel.GeoDataDir = entry.Kernel.ConfigDir
 				}
@@ -879,7 +884,7 @@ func ValidateStartupLayout(instances []*Config) error {
 			}
 			configDirs[dir] = owner
 		}
-		// Machine mode discovers nodes dynamically — skip static binding check,
+		// Machine mode discovers nodes dynamically 鈥?skip static binding check,
 		// but still validate custom_config if set at the instance level.
 		if instance.IsMachineMode() {
 			if path := strings.TrimSpace(instance.Kernel.CustomConfig); path != "" {

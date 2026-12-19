@@ -21,6 +21,7 @@ import (
 	"github.com/cedar2025/xboard-node/internal/kernel"
 	"github.com/cedar2025/xboard-node/internal/kernel/singbox"
 	"github.com/cedar2025/xboard-node/internal/kernel/xray"
+	"github.com/cedar2025/xboard-node/internal/kernel/splitanytls"
 	"github.com/cedar2025/xboard-node/internal/limiter"
 	"github.com/cedar2025/xboard-node/internal/model"
 	"github.com/cedar2025/xboard-node/internal/monitor"
@@ -145,6 +146,8 @@ func newService(cfg *config.Config, cp controlplane.ControlPlane) *Service {
 		k = singbox.New(cfg.Kernel)
 	case "xray":
 		k = xray.New(cfg.Kernel)
+	case "splitanytls":
+		k = splitanytls.New(cfg.Kernel)
 	default:
 		nlog.Core().Warn("unsupported kernel type, defaulting to sing-box", "type", cfg.Kernel.Type)
 		k = singbox.New(cfg.Kernel)
@@ -687,7 +690,7 @@ func (s *Service) applyPullResult(ctx context.Context, result pullResult) {
 	}
 }
 
-// ─── User state helpers ─────────────────────────────────────────────────────
+// 鈹€鈹€鈹€ User state helpers 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 func (s *Service) updateUserState(users []model.UserSpec) {
 	if users == nil {
@@ -763,7 +766,7 @@ func (s *Service) ensureRunning() bool {
 	return false
 }
 
-// ─── User update entry points ───────────────────────────────────────────────
+// 鈹€鈹€鈹€ User update entry points 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 // applyUserUpdate replaces the full user set and hot-swaps the kernel.
 // Called from WS sync.users and REST polling.
@@ -1126,7 +1129,7 @@ func computeUserHash(users []model.UserSpec) string {
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
-// ─── Device management ──────────────────────────────────────────────────
+// 鈹€鈹€鈹€ Device management 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 // sendDeviceBatch reports local device snapshot to panel via WS.
 func (s *Service) sendDeviceBatch() {
@@ -1149,7 +1152,7 @@ func (s *Service) reportDevices() {
 	s.sendDeviceBatch()
 }
 
-// ─── Runtime validation ─────────────────────────────────────────────────
+// 鈹€鈹€鈹€ Runtime validation 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 func validateNodeRuntime(cfg *config.Config, kcfgSupported []string, spec *model.NodeSpec, tls kernel.TLSCert) error {
 	if spec == nil {

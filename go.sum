@@ -840,8 +840,8 @@ github.com/xdg/stringprep v0.0.0-20180714160509-73f8eece6fdc/go.mod h1:Jhud4/sHM
 github.com/xiang90/probing v0.0.0-20190116061207-43a291ad63a2/go.mod h1:UETIi67q53MR2AWcXfiuqkDkRtnGDLqkBTpCHuJHxtU=
 github.com/xiaobaifafa/Xray-core v0.0.0-20261106224450-995924538bc0 h1:tl6Edkg5QSGCto8L022h6p5bd4iGur3YhPA/EiD4W6k=
 github.com/xiaobaifafa/Xray-core v0.0.0-20261106224450-995924538bc0/go.mod h1:OXMlhBloFry8mw0KwWLWLd3RQyXJzEYsCGlgsX36h60=
-github.com/xiaobaifafa/split-anytls v1.0.3-proto.0.20261220182259-a23d09c6dcb1 h1:lcb4gIIRbCCtPWq/yvTL7tXGYVLdjKxQqXqPl5vsbNI=
-github.com/xiaobaifafa/split-anytls v1.0.3-proto.0.20261220182259-a23d09c6dcb1/go.mod h1:Hil/rHB1h3tW7I1gAr6KKnutkpZd48b/5Y+mI++LpmI=
+github.com/xiaobaifafa/split-anytls v1.0.3-proto.0.20261220215008-2e9eb4a0c882 h1:3IPq3vLFuemu/Mf4UzBgP3P8QK144g/F80cLBGrnlrw=
+github.com/xiaobaifafa/split-anytls v1.0.3-proto.0.20261220215008-2e9eb4a0c882/go.mod h1:+zym+onW++LpHVcEwr9iOTjCnM+yY9XCi/RFRu0AxTI=
 github.com/xtls/reality v0.0.0-20260322125925-9234c772ba8f h1:iy2JRioxmUpoJ3SzbFPyTxHZMbR/rSHP7dOOgYaq1O8=
 github.com/xtls/reality v0.0.0-20260322125925-9234c772ba8f/go.mod h1:DsJblcWDGt76+FVqBVwbwRhxyyNJsGV48gJLch0OOWI=
 github.com/yuin/goldmark v1.1.27/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9decYSb74=

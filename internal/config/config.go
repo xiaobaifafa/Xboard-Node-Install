@@ -19,14 +19,14 @@ import (
 )
 
 type Config struct {
-	InstanceID string `yaml:"-"`
-	Panel   PanelConfig   `yaml:"panel"`
-	Node    NodeConfig    `yaml:"node"`
-	Kernel  KernelConfig  `yaml:"kernel"`
-	Cert    CertConfig    `yaml:"cert"`
-	Log     LogConfig     `yaml:"log"`
-	Runtime RuntimeConfig `yaml:"runtime"`
-	WS      WSConfig      `yaml:"ws"`
+	InstanceID string        `yaml:"-"`
+	Panel      PanelConfig   `yaml:"panel"`
+	Node       NodeConfig    `yaml:"node"`
+	Kernel     KernelConfig  `yaml:"kernel"`
+	Cert       CertConfig    `yaml:"cert"`
+	Log        LogConfig     `yaml:"log"`
+	Runtime    RuntimeConfig `yaml:"runtime"`
+	WS         WSConfig      `yaml:"ws"`
 	// Standalone enables a local-only node that never contacts the panel.
 	Standalone *StandaloneConfig `yaml:"standalone,omitempty"`
 	// HealthPort enables a lightweight HTTP health-check endpoint on the
@@ -127,12 +127,14 @@ type KernelConfig struct {
 	// For xray:     geoip.dat and geosite.dat.
 	// Defaults to config_dir when empty. You only need to set this if your
 	// geo database files live somewhere other than config_dir.
-	GeoDataDir string `yaml:"geo_data_dir"`
-	SplitPeerID     uint8  `yaml:"split_peer_id"`
-	SplitMeshListen string `yaml:"split_mesh_listen"`
-	SplitMeshRemote string `yaml:"split_mesh_remote"`
-	SplitMeshSecret string `yaml:"split_mesh_secret"`
-	SplitFallback   string `yaml:"split_fallback"`
+	GeoDataDir       string `yaml:"geo_data_dir"`
+	SplitPeerID      uint8  `yaml:"split_peer_id"`
+	SplitMeshListen  string `yaml:"split_mesh_listen"`
+	SplitMeshRemote  string `yaml:"split_mesh_remote"`
+	SplitMeshSecret  string `yaml:"split_mesh_secret"`
+	SplitFallback    string `yaml:"split_fallback"`
+	SplitPolicyFile  string `yaml:"split_policy_file"`
+	SplitPolicyCache string `yaml:"split_policy_cache"`
 
 	// CustomOutbound adds outbound entries to the generated kernel config.
 	// Each item is a raw kernel-native outbound object (sing-box or xray format).
@@ -512,6 +514,27 @@ func (c *Config) inheritFrom(parent *Config) {
 	if c.Kernel.CustomConfig == "" {
 		c.Kernel.CustomConfig = parent.Kernel.CustomConfig
 	}
+	if c.Kernel.SplitPeerID == 0 {
+		c.Kernel.SplitPeerID = parent.Kernel.SplitPeerID
+	}
+	if c.Kernel.SplitMeshListen == "" {
+		c.Kernel.SplitMeshListen = parent.Kernel.SplitMeshListen
+	}
+	if c.Kernel.SplitMeshRemote == "" {
+		c.Kernel.SplitMeshRemote = parent.Kernel.SplitMeshRemote
+	}
+	if c.Kernel.SplitMeshSecret == "" {
+		c.Kernel.SplitMeshSecret = parent.Kernel.SplitMeshSecret
+	}
+	if c.Kernel.SplitFallback == "" {
+		c.Kernel.SplitFallback = parent.Kernel.SplitFallback
+	}
+	if c.Kernel.SplitPolicyFile == "" {
+		c.Kernel.SplitPolicyFile = parent.Kernel.SplitPolicyFile
+	}
+	if c.Kernel.SplitPolicyCache == "" {
+		c.Kernel.SplitPolicyCache = parent.Kernel.SplitPolicyCache
+	}
 	if len(c.Kernel.CustomOutbound) == 0 {
 		c.Kernel.CustomOutbound = parent.Kernel.CustomOutbound
 	}
@@ -567,6 +590,9 @@ func (c *Config) setDefaultsFrom(baseDir string) {
 	}
 	if c.Kernel.GeoDataDir == "" {
 		c.Kernel.GeoDataDir = c.Kernel.ConfigDir
+	}
+	if c.Kernel.SplitPolicyCache == "" {
+		c.Kernel.SplitPolicyCache = filepath.Join(c.Kernel.ConfigDir, "split_policy.cache.json")
 	}
 	if c.Kernel.LogLevel == "" {
 		c.Kernel.LogLevel = "warn"
@@ -727,7 +753,7 @@ func (c *Config) validate() error {
 	switch c.Kernel.Type {
 	case "singbox", "xray", "splitanytls":
 	default:
-		return fmt.Errorf("kernel.type must be 'singbox' or 'xray', got '%s'", c.Kernel.Type)
+		return fmt.Errorf("kernel.type must be 'singbox', 'xray', or 'splitanytls', got '%s'", c.Kernel.Type)
 	}
 	if c.Cert.AutoTLS && c.Cert.Domain == "" {
 		return fmt.Errorf("cert.domain is required when cert.auto_tls is enabled")

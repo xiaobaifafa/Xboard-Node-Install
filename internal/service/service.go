@@ -20,8 +20,8 @@ import (
 	"github.com/cedar2025/xboard-node/internal/controlplane"
 	"github.com/cedar2025/xboard-node/internal/kernel"
 	"github.com/cedar2025/xboard-node/internal/kernel/singbox"
-	"github.com/cedar2025/xboard-node/internal/kernel/xray"
 	"github.com/cedar2025/xboard-node/internal/kernel/splitanytls"
+	"github.com/cedar2025/xboard-node/internal/kernel/xray"
 	"github.com/cedar2025/xboard-node/internal/limiter"
 	"github.com/cedar2025/xboard-node/internal/model"
 	"github.com/cedar2025/xboard-node/internal/monitor"
@@ -1161,8 +1161,11 @@ func validateNodeRuntime(cfg *config.Config, kcfgSupported []string, spec *model
 	if !containsString(kcfgSupported, spec.Protocol) {
 		return fmt.Errorf("protocol %q is not supported by kernel %q", spec.Protocol, cfg.Kernel.Type)
 	}
-	if err := validateTLSRequirements(spec, tls, cfgKernelType(cfg)); err != nil {
-		return err
+	skipCertForSplitReality := cfg != nil && cfgKernelType(cfg) == "splitanytls" && (spec.TLS == 2 || splitanytls.LocalPeerUsesReality(cfg.Kernel))
+	if !skipCertForSplitReality {
+		if err := validateTLSRequirements(spec, tls, cfgKernelType(cfg)); err != nil {
+			return err
+		}
 	}
 	if err := validateRuntimeCertConfig(spec); err != nil {
 		return err

@@ -74,6 +74,8 @@ func normalizeKernelType(value string) (string, error) {
 		return "singbox", nil
 	case "xray":
 		return "xray", nil
+	case "splitanytls", "split-anytls":
+		return "splitanytls", nil
 	default:
 		return "", fmt.Errorf("unsupported kernel type %q", value)
 	}

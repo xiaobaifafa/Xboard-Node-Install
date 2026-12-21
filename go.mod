@@ -31,7 +31,7 @@ require (
 	github.com/sagernet/sing v0.8.2
 	github.com/sagernet/sing-box v1.13.2
 	github.com/shirou/gopsutil/v4 v4.26.2
-	github.com/xiaobaifafa/split-anytls v1.0.3-proto.0.20261221124435-906ef9a029dd
+	github.com/xiaobaifafa/split-anytls v1.0.3-proto.0.20261221134733-a13ac5310185
 	github.com/xtls/reality v0.0.0-20260322125925-9234c772ba8f
 	github.com/xtls/xray-core v1.260327.0
 	golang.org/x/term v0.41.0

@@ -65,10 +65,18 @@ type NodeEntry struct {
 // KernelOverride holds the subset of KernelConfig that is useful to override
 // per-node. Only non-zero fields replace the global value.
 type KernelOverride struct {
-	ConfigDir    string `yaml:"config_dir,omitempty"`
-	GeoDataDir   string `yaml:"geo_data_dir,omitempty"`
-	LogLevel     string `yaml:"log_level,omitempty"`
-	CustomConfig string `yaml:"custom_config,omitempty"`
+	ConfigDir              string `yaml:"config_dir,omitempty"`
+	GeoDataDir             string `yaml:"geo_data_dir,omitempty"`
+	LogLevel               string `yaml:"log_level,omitempty"`
+	CustomConfig           string `yaml:"custom_config,omitempty"`
+	SplitPeerID            uint8  `yaml:"split_peer_id,omitempty"`
+	SplitMeshListen        string `yaml:"split_mesh_listen,omitempty"`
+	SplitMeshRemote        string `yaml:"split_mesh_remote,omitempty"`
+	SplitMeshSecret        string `yaml:"split_mesh_secret,omitempty"`
+	SplitFallback          string `yaml:"split_fallback,omitempty"`
+	SplitPolicyFile        string `yaml:"split_policy_file,omitempty"`
+	SplitPolicyCache       string `yaml:"split_policy_cache,omitempty"`
+	SplitStrictPeerBinding *bool  `yaml:"split_strict_peer_binding,omitempty"`
 }
 
 // RuntimeConfig tunes Go runtime memory behaviour.
@@ -133,8 +141,9 @@ type KernelConfig struct {
 	SplitMeshRemote  string `yaml:"split_mesh_remote"`
 	SplitMeshSecret  string `yaml:"split_mesh_secret"`
 	SplitFallback    string `yaml:"split_fallback"`
-	SplitPolicyFile  string `yaml:"split_policy_file"`
-	SplitPolicyCache string `yaml:"split_policy_cache"`
+	SplitPolicyFile        string `yaml:"split_policy_file"`
+	SplitPolicyCache       string `yaml:"split_policy_cache"`
+	SplitStrictPeerBinding bool   `yaml:"split_strict_peer_binding"`
 
 	// CustomOutbound adds outbound entries to the generated kernel config.
 	// Each item is a raw kernel-native outbound object (sing-box or xray format).
@@ -535,6 +544,9 @@ func (c *Config) inheritFrom(parent *Config) {
 	if c.Kernel.SplitPolicyCache == "" {
 		c.Kernel.SplitPolicyCache = parent.Kernel.SplitPolicyCache
 	}
+	if !c.Kernel.SplitStrictPeerBinding && parent.Kernel.SplitStrictPeerBinding {
+		c.Kernel.SplitStrictPeerBinding = parent.Kernel.SplitStrictPeerBinding
+	}
 	if len(c.Kernel.CustomOutbound) == 0 {
 		c.Kernel.CustomOutbound = parent.Kernel.CustomOutbound
 	}
@@ -802,6 +814,30 @@ func (c *Config) ExpandNodes() []*Config {
 			if entry.Kernel.CustomConfig != "" {
 				nodeCfg.Kernel.CustomConfig = entry.Kernel.CustomConfig
 			}
+			if entry.Kernel.SplitPeerID != 0 {
+				nodeCfg.Kernel.SplitPeerID = entry.Kernel.SplitPeerID
+			}
+			if entry.Kernel.SplitMeshListen != "" {
+				nodeCfg.Kernel.SplitMeshListen = entry.Kernel.SplitMeshListen
+			}
+			if entry.Kernel.SplitMeshRemote != "" {
+				nodeCfg.Kernel.SplitMeshRemote = entry.Kernel.SplitMeshRemote
+			}
+			if entry.Kernel.SplitMeshSecret != "" {
+				nodeCfg.Kernel.SplitMeshSecret = entry.Kernel.SplitMeshSecret
+			}
+			if entry.Kernel.SplitFallback != "" {
+				nodeCfg.Kernel.SplitFallback = entry.Kernel.SplitFallback
+			}
+			if entry.Kernel.SplitPolicyFile != "" {
+				nodeCfg.Kernel.SplitPolicyFile = entry.Kernel.SplitPolicyFile
+			}
+			if entry.Kernel.SplitPolicyCache != "" {
+				nodeCfg.Kernel.SplitPolicyCache = entry.Kernel.SplitPolicyCache
+			}
+			if entry.Kernel.SplitStrictPeerBinding != nil {
+				nodeCfg.Kernel.SplitStrictPeerBinding = *entry.Kernel.SplitStrictPeerBinding
+			}
 		} else {
 			// Auto-derive a unique config_dir per node to avoid conflicts.
 			nodeCfg.Kernel.ConfigDir = fmt.Sprintf("%s/node-%d", c.Kernel.ConfigDir, entry.NodeID)
@@ -809,6 +845,9 @@ func (c *Config) ExpandNodes() []*Config {
 				// Share the geo data dir with the base dir to avoid re-downloading.
 				nodeCfg.Kernel.GeoDataDir = c.Kernel.GeoDataDir
 			}
+		}
+		if nodeCfg.Kernel.SplitPolicyCache == filepath.Join(c.Kernel.ConfigDir, "split_policy.cache.json") && nodeCfg.Kernel.ConfigDir != c.Kernel.ConfigDir {
+			nodeCfg.Kernel.SplitPolicyCache = filepath.Join(nodeCfg.Kernel.ConfigDir, "split_policy.cache.json")
 		}
 
 		// Per-node cert overrides
@@ -835,6 +874,9 @@ func (c *Config) ExpandMachineNode(nodeID int, nodeType string) *Config {
 	nodeCfg.Kernel.ConfigDir = fmt.Sprintf("%s/node-%d", c.Kernel.ConfigDir, nodeID)
 	if nodeCfg.Kernel.GeoDataDir == c.Kernel.ConfigDir {
 		nodeCfg.Kernel.GeoDataDir = c.Kernel.GeoDataDir
+	}
+	if nodeCfg.Kernel.SplitPolicyCache == filepath.Join(c.Kernel.ConfigDir, "split_policy.cache.json") && nodeCfg.Kernel.ConfigDir != c.Kernel.ConfigDir {
+		nodeCfg.Kernel.SplitPolicyCache = filepath.Join(nodeCfg.Kernel.ConfigDir, "split_policy.cache.json")
 	}
 	nodeCfg.Cert.CertDir = filepath.Join(nodeCfg.Kernel.ConfigDir, "certs")
 

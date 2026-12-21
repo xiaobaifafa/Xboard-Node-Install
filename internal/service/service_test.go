@@ -296,3 +296,23 @@ func TestValidateNodeRuntimeRejectsRealityWithoutServerNameOrDest(t *testing.T) 
 		t.Fatalf("unexpected error: %v", got)
 	}
 }
+
+func TestValidateNodeRuntimeAllowsSplitAnyTLSRealityFromPanelPolicyWithoutCert(t *testing.T) {
+	cfg := &config.Config{
+		Kernel: config.KernelConfig{
+			Type:        "splitanytls",
+			SplitPeerID: 1,
+		},
+	}
+	err := validateNodeRuntime(cfg, []string{"anytls", "split-anytls"}, &model.NodeSpec{
+		Protocol:   "anytls",
+		ServerPort: 443,
+		TLS:        1,
+		TLSSettings: map[string]any{
+			"split_policy": `{"peers":{"peer_a":{"security_mode":"reality"}}}`,
+		},
+	}, kernel.TLSCert{})
+	if err != nil {
+		t.Fatalf("expected splitanytls panel reality policy to skip TLS cert check, got %v", err)
+	}
+}

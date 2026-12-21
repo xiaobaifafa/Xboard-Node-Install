@@ -1161,7 +1161,7 @@ func validateNodeRuntime(cfg *config.Config, kcfgSupported []string, spec *model
 	if !containsString(kcfgSupported, spec.Protocol) {
 		return fmt.Errorf("protocol %q is not supported by kernel %q", spec.Protocol, cfg.Kernel.Type)
 	}
-	skipCertForSplitReality := cfg != nil && cfgKernelType(cfg) == "splitanytls" && (spec.TLS == 2 || splitanytls.LocalPeerUsesReality(cfg.Kernel))
+	skipCertForSplitReality := cfg != nil && cfgKernelType(cfg) == "splitanytls" && (spec.TLS == 2 || splitanytls.LocalPeerUsesRealityWithSpec(cfg.Kernel, spec))
 	if !skipCertForSplitReality {
 		if err := validateTLSRequirements(spec, tls, cfgKernelType(cfg)); err != nil {
 			return err

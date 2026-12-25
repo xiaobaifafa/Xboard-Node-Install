@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 # One-command installer for Xboard-Node binaries published in a pinned GitHub Release.
 # Supports Linux x86_64/amd64 and aarch64/arm64.
-# Pin both binaries as a pair. Remove the previous pair after the install release is updated.
+# Both node versions use the same xbctl build during the SS2022 rollout.
 # Keep this script's raw.githubusercontent.com URL stable; users should not need a version query.
 
 MODE=""
@@ -72,16 +72,14 @@ esac
 
 case "$ARCH" in
   amd64)
-    NODE_SHA256="593130c5e9253195f7c42bcadf0882850cb44998e75f4d3addd223dcb7dbb111"
+    NODE_SHA256="a6da40824307e91aecd431c6ea5f84d805534bfe2cef38320c26242c4a75fe56"
     XBCTL_SHA256="52e2360e2c443f9309d8f7e284b85e74204c74ed510e20940e7f3de1e5308e46"
-    PREVIOUS_NODE_SHA256="f72c5ea3878f5d61b46e492d2a088f0da50c16f922abd883f178ef6c1694fc64"
-    PREVIOUS_XBCTL_SHA256="db49ff8cbba2d3a7fa488f6e3ae6657e05efb929195190511e4a16531cf73a26"
+    PREVIOUS_NODE_SHA256="593130c5e9253195f7c42bcadf0882850cb44998e75f4d3addd223dcb7dbb111"
     ;;
   arm64)
-    NODE_SHA256="3e9ded492dbfa8a11a769cd70bb1e9717c1495c385de331cc88de50714603967"
+    NODE_SHA256="ff42adb78d3b4ebaf04d708955cf4d90cc478cff00855fee59587ef16e8fc653"
     XBCTL_SHA256="07d660ef296c41a059c2b500b54b43c1766da77721c1736cfc2bc950c989d166"
-    PREVIOUS_NODE_SHA256="55f5dfcea8bfac6ee139b1907af7c059add4da1eb442d4f957757b4df17abd0a"
-    PREVIOUS_XBCTL_SHA256="f50b7e5d9dfb951fad3a79fc70c687a18c501c81602b5d19c0519de1eb34f471"
+    PREVIOUS_NODE_SHA256="3e9ded492dbfa8a11a769cd70bb1e9717c1495c385de331cc88de50714603967"
     ;;
 esac
 
@@ -105,7 +103,7 @@ if verify_release "$NODE_SHA256" "$XBCTL_SHA256"; then
   log "新版二进制 SHA256 校验通过"
 elif [[ "$ACCEPT_PROXY_PROTOCOL" == "true" ]]; then
   fail "新版 SHA256 校验失败。启用 Proxy Protocol 需要 install 中的两个文件均为新版"
-elif verify_release "$PREVIOUS_NODE_SHA256" "$PREVIOUS_XBCTL_SHA256"; then
+elif verify_release "$PREVIOUS_NODE_SHA256" "$XBCTL_SHA256"; then
   log "上一版二进制 SHA256 校验通过，继续默认安装"
 else
   fail "SHA256 校验失败或下载的两个文件版本不一致，已停止安装"

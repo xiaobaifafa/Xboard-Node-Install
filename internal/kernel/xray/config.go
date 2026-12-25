@@ -316,6 +316,14 @@ var ss2022Methods = map[string]ss2022Config{
 	"2022-blake3-chacha20-poly1305": {"2022-blake3-chacha20-poly1305", 32},
 }
 
+// userKey keeps startup and hot updates compatible with existing SS2022 clients.
+// Copy the UUID text into a fixed-size, zero-padded buffer before encoding.
+func (c ss2022Config) userKey(uuid string) string {
+	raw := make([]byte, c.size)
+	copy(raw, uuid)
+	return base64.StdEncoding.EncodeToString(raw)
+}
+
 func buildShadowsocks(base M, nc *model.NodeSpec, users []model.UserSpec, acceptProxyProtocol bool) M {
 	if acceptProxyProtocol {
 		sockopt := base["streamSettings"].(M)["sockopt"].(M)
@@ -329,15 +337,10 @@ func buildShadowsocks(base M, nc *model.NodeSpec, users []model.UserSpec, accept
 	if isSS2022 {
 		// SS2022: server key at top level, per-user key must be Base64 of fixed-length raw bytes.
 		// Only blake3-aes-* supports multi-user in Xray; chacha20 variant is single-user only.
-		rawBuf := make([]byte, ss2022.size)
 		for i := range users {
 			u := &users[i]
-			for j := range rawBuf {
-				rawBuf[j] = 0
-			}
-			copy(rawBuf, u.UUID)
 			clients = append(clients, M{
-				"password": base64.StdEncoding.EncodeToString(rawBuf),
+				"password": ss2022.userKey(u.UUID),
 				"email":    userEmail(u.ID),
 			})
 		}

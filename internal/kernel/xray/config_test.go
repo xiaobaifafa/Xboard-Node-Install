@@ -11,6 +11,7 @@ import (
 	"github.com/cedar2025/xboard-node/internal/kernel"
 	"github.com/cedar2025/xboard-node/internal/model"
 	"github.com/cedar2025/xboard-node/internal/panel"
+	ss2022 "github.com/xtls/xray-core/proxy/shadowsocks_2022"
 )
 
 var testKernelCfg = config.KernelConfig{
@@ -525,6 +526,39 @@ func TestBuildConfig_Shadowsocks_MultiUser(t *testing.T) {
 	clients := settings["clients"].([]interface{})
 	if len(clients) != 2 {
 		t.Fatalf("expected 2 clients, got %d", len(clients))
+	}
+}
+
+func TestSS2022HotUpdateMatchesStartup(t *testing.T) {
+	users := []model.UserSpec{testUsers[0], {ID: 2, UUID: "short"}}
+	for _, tc := range []struct {
+		cipher string
+		size   int
+	}{
+		{"2022-blake3-aes-128-gcm", 16},
+		{"2022-blake3-aes-256-gcm", 32},
+	} {
+		t.Run(tc.cipher, func(t *testing.T) {
+			nc := &model.NodeSpec{Protocol: "shadowsocks", Cipher: tc.cipher, ServerPort: 8388}
+			cfg := buildConfig(testKernelCfg, nc, users, kernel.TLSCert{})
+			clients := cfg["inbounds"].([]M)[0]["settings"].(M)["clients"].([]M)
+			for i, u := range users {
+				mu, err := toMemoryUser(nc.Protocol, nc, u)
+				if err != nil {
+					t.Fatal(err)
+				}
+				key := mu.Account.(*ss2022.MemoryAccount).Key
+				if key != clients[i]["password"] {
+					t.Fatalf("user %d: hot update and startup keys differ", u.ID)
+				}
+				raw, err := base64.StdEncoding.DecodeString(key)
+				want := make([]byte, tc.size)
+				copy(want, u.UUID)
+				if err != nil || !reflect.DeepEqual(raw, want) {
+					t.Errorf("user %d: expected a Base64-encoded %d-byte key", u.ID, tc.size)
+				}
+			}
+		})
 	}
 }
 

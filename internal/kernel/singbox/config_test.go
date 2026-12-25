@@ -29,6 +29,15 @@ func testRouteRules(r []panel.RouteRule) []model.RouteRule {
 	return model.NodeSpecFromPanel(&panel.NodeConfig{Routes: r}).Routes
 }
 
+func TestBuildConfig_ShadowsocksProxyProtocolIgnored(t *testing.T) {
+	nc := &model.NodeSpec{Protocol: "shadowsocks", ServerPort: 8388, Cipher: "aes-128-gcm"}
+	want := buildConfig(config.KernelConfig{}, nc, testUsers, kernel.TLSCert{})
+	got := buildConfig(config.KernelConfig{AcceptProxyProtocol: true}, nc, testUsers, kernel.TLSCert{})
+	if !reflect.DeepEqual(got, want) {
+		t.Error("unsupported Proxy Protocol setting changed sing-box config")
+	}
+}
+
 func TestBuildInbound_Shadowsocks(t *testing.T) {
 	nc := &panel.NodeConfig{
 		Protocol:   "shadowsocks",

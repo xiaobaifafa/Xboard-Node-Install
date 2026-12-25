@@ -53,6 +53,9 @@ func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.Use
 		"outbounds": outbounds,
 	}
 
+	if nc.Protocol == "shadowsocks" && kcfg.AcceptProxyProtocol {
+		nlog.Core().Warn("sing-box does not support Proxy Protocol for Shadowsocks, ignoring accept_proxy_protocol. Switch to the xray kernel.", "port", nc.ServerPort)
+	}
 	inbound := buildInbound(nc, users, tc)
 	if inbound != nil {
 		cfg["inbounds"] = []M{inbound}

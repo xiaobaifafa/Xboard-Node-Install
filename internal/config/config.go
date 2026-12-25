@@ -69,6 +69,7 @@ type KernelOverride struct {
 	GeoDataDir             string `yaml:"geo_data_dir,omitempty"`
 	LogLevel               string `yaml:"log_level,omitempty"`
 	CustomConfig           string `yaml:"custom_config,omitempty"`
+	AcceptProxyProtocol    *bool  `yaml:"accept_proxy_protocol,omitempty"`
 	SplitPeerID            uint8  `yaml:"split_peer_id,omitempty"`
 	SplitMeshListen        string `yaml:"split_mesh_listen,omitempty"`
 	SplitMeshRemote        string `yaml:"split_mesh_remote,omitempty"`
@@ -130,6 +131,9 @@ type KernelConfig struct {
 	ConfigDir string `yaml:"config_dir"`
 	LogLevel  string `yaml:"log_level"`
 
+	AcceptProxyProtocol    bool `yaml:"accept_proxy_protocol" json:"accept_proxy_protocol"`
+	acceptProxyProtocolSet bool
+
 	// GeoDataDir is the directory that contains GeoIP/GeoSite database files.
 	// For sing-box: geoip.db and geosite.db (geoip2-format).
 	// For xray:     geoip.dat and geosite.dat.
@@ -158,6 +162,30 @@ type KernelConfig struct {
 	// customization of dns, outbounds, endpoints, route, experimental, etc.
 	// Compatible with V2bX OriginalPath format.
 	CustomConfig string `yaml:"custom_config"`
+}
+
+// UnmarshalYAML distinguishes an explicit false from an inherited setting.
+func (k *KernelConfig) UnmarshalYAML(node *yaml.Node) error {
+	type plain KernelConfig
+	if err := node.Decode((*plain)(k)); err != nil {
+		return err
+	}
+	var explicit struct {
+		AcceptProxyProtocol *bool `yaml:"accept_proxy_protocol"`
+	}
+	if err := node.Decode(&explicit); err != nil {
+		return err
+	}
+	k.acceptProxyProtocolSet = explicit.AcceptProxyProtocol != nil
+	return nil
+}
+
+// ProxyProtocolOverride preserves omitted values when xbctl rewrites config.yml.
+func (k *KernelConfig) ProxyProtocolOverride() *bool {
+	if !k.acceptProxyProtocolSet && !k.AcceptProxyProtocol {
+		return nil
+	}
+	return &k.AcceptProxyProtocol
 }
 
 type CertConfig struct {
@@ -523,6 +551,9 @@ func (c *Config) inheritFrom(parent *Config) {
 	if c.Kernel.CustomConfig == "" {
 		c.Kernel.CustomConfig = parent.Kernel.CustomConfig
 	}
+	if c.Kernel.ProxyProtocolOverride() == nil {
+		c.Kernel.AcceptProxyProtocol = parent.Kernel.AcceptProxyProtocol
+	}
 	if c.Kernel.SplitPeerID == 0 {
 		c.Kernel.SplitPeerID = parent.Kernel.SplitPeerID
 	}
@@ -813,6 +844,9 @@ func (c *Config) ExpandNodes() []*Config {
 			}
 			if entry.Kernel.CustomConfig != "" {
 				nodeCfg.Kernel.CustomConfig = entry.Kernel.CustomConfig
+			}
+			if entry.Kernel.AcceptProxyProtocol != nil {
+				nodeCfg.Kernel.AcceptProxyProtocol = *entry.Kernel.AcceptProxyProtocol
 			}
 			if entry.Kernel.SplitPeerID != 0 {
 				nodeCfg.Kernel.SplitPeerID = entry.Kernel.SplitPeerID

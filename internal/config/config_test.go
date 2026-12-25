@@ -68,6 +68,9 @@ panel:
 	if cfg.Kernel.Type != "singbox" {
 		t.Errorf("default kernel.type: got %q, want singbox", cfg.Kernel.Type)
 	}
+	if cfg.Kernel.AcceptProxyProtocol {
+		t.Error("kernel.accept_proxy_protocol should default to false")
+	}
 	// config_dir should default to the directory containing the config file.
 	expectedDir := filepath.Dir(path)
 	if cfg.Kernel.ConfigDir != expectedDir {
@@ -471,6 +474,41 @@ instances:
 	}
 	if inst1.Kernel.Type != "xray" {
 		t.Errorf("inst1 kernel.type: got %q, want %q", inst1.Kernel.Type, "xray")
+	}
+}
+
+func TestLoadRoot_AcceptProxyProtocol(t *testing.T) {
+	path := writeTemp(t, `
+kernel:
+  type: xray
+  accept_proxy_protocol: true
+instances:
+  - panel: {url: "https://panel.example.com", token: "a"}
+    kernel: {log_level: warn}
+    nodes:
+      - node_id: 21
+      - node_id: 22
+        kernel: {accept_proxy_protocol: false}
+  - panel: {url: "https://panel.example.com", token: "b"}
+    kernel: {accept_proxy_protocol: false}
+    nodes:
+      - node_id: 23
+      - node_id: 24
+        kernel: {accept_proxy_protocol: true}
+`)
+	root, err := LoadRoot(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []bool{true, false} {
+		inst := &root.Instances[i]
+		if inst.Kernel.AcceptProxyProtocol != want {
+			t.Errorf("instance %d: want accept_proxy_protocol=%t", i, want)
+		}
+		nodes := inst.ExpandNodes()
+		if nodes[0].Kernel.AcceptProxyProtocol != want || nodes[1].Kernel.AcceptProxyProtocol != !want {
+			t.Errorf("instance %d: expected first node to inherit and second to override", i)
+		}
 	}
 }
 

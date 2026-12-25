@@ -10,6 +10,7 @@
 # ── Multiple instances ──
 # kernel:
 #   type: "singbox"
+#   accept_proxy_protocol: false  # Xray only, for SS/SS2022 TCP behind a PROXY protocol relay
 # log:
 #   level: "info"
 # instances:

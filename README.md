@@ -45,7 +45,7 @@ curl -fsSL https://raw.githubusercontent.com/cedar2025/xboard-node/dev/install.s
   sudo bash -s -- --mode machine --panel https://panel.example.com --token TOKEN --machine-id 1
 \`\`\`
 
-### One-command installer for this fork (Release v1)
+### One-command installer for this fork (Release `install`)
 
 This independent repository provides a one-command installer for the prebuilt Linux binaries in its pinned [GitHub Release install](https://github.com/xiaobaifafa/Xboard-Node-Install/releases/tag/install). It automatically detects the CPU architecture, downloads the matching \`xboard-node\` and \`xbctl\` binaries, verifies both files with SHA256, installs them, creates the node configuration, and registers the \`xboard-node\` systemd service. The installer URL is stable: do not add a script-version query such as ?v=....
 
@@ -63,9 +63,15 @@ Before running the command, get these three values from your Xboard panel:
 
 Replace the example panel URL, token, and node ID with your own values. Run the command as shown; it will request root privileges through \`sudo\`.
 
-\`\`\`bash
+```bash
 curl -fsSL https://raw.githubusercontent.com/xiaobaifafa/Xboard-Node-Install/main/scripts/install-test-node.sh | sudo bash -s -- --mode node --panel https://panel.example.com/ --token 'YOUR_NODE_TOKEN' --node-id 1 --kernel xray
-\`\`\`
+```
+
+For an Xray SS/SS2022 node behind a relay that sends PROXY headers, enable the option explicitly (off by default). Direct TCP connections will fail.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xiaobaifafa/Xboard-Node-Install/main/scripts/install-test-node.sh | sudo env ACCEPT_PROXY_PROTOCOL=true bash -s -- --mode node --panel https://panel.example.com/ --token 'YOUR_NODE_TOKEN' --node-id 21 --kernel xray
+```
 
 The installer downloads the correct binaries for the server automatically. You do not need to upload binaries manually or install Go.
 
@@ -95,7 +101,9 @@ A running systemd process alone does not prove that the node is connected to the
 
 #### 5. Upgrade or reinstall
 
-Run the same installation command again to download and install the binaries pinned to Release \`v1\`, regenerate the node configuration, and restart the service. Back up \`/etc/xboard-node/config.yml\` and \`/etc/xboard-node/node.env\` first if you need to preserve an existing configuration. When publishing a newer node release, maintainers only need to update \`RELEASE_BASE\` and the four architecture-specific SHA256 values in \`scripts/install-test-node.sh\`; the user-facing installation command stays unchanged.
+Run the same installation command again to install the binaries pinned to Release `install`, regenerate the node configuration, and restart the service. Back up `/etc/xboard-node/config.yml` and `/etc/xboard-node/node.env` first if you need to preserve an existing configuration.
+
+During the release update, the default installer accepts either complete pair of binaries pinned by SHA256 in `scripts/install-test-node.sh`. Setting `ACCEPT_PROXY_PROTOCOL=true` requires the new pair. Mixed or unrecognized files fail verification before installation.
 
 #### Installer options
 
@@ -122,7 +130,26 @@ xbctl service restart
 
 ## Configuration
 
-Legacy single-panel config is fully compatible. Appending bindings auto-migrates to \`instances\` format. See \`config.yml.example\`.
+Legacy single-panel config is fully compatible. Appending bindings auto-migrates to `instances` format. See `config.yml.example`.
+
+### PROXY protocol for Shadowsocks and SS2022
+
+The installer leaves `kernel.accept_proxy_protocol` off by default. To enable it for node 21, use an `xboard-node` build that includes this option. Edit the existing instance in `/etc/xboard-node/config.yml` and keep its panel URL, `token_env` and other settings.
+
+```yaml
+instances:
+  - panel:
+      url: https://panel.example.com/
+      token_env: NODE_21_TOKEN  # Keep the existing variable name from node.env
+      node_id: 21
+    kernel:
+      type: xray
+      accept_proxy_protocol: true
+```
+
+Configure the relay to send a PROXY header on every TCP connection. **Direct TCP connections to this port will fail once enabled.** Restrict access to trusted relays. UDP is unchanged. Restart `xboard-node` after editing the file.
+
+Instances inherit the top-level `kernel` setting. Each entry in `nodes` can also override it under its own `kernel`, including setting it to `false`. The bundled sing-box kernel logs a warning and ignores this option. Use `xray` for this feature.
 
 ## Extensions
 

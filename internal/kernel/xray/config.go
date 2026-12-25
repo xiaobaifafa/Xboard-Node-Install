@@ -68,7 +68,7 @@ func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.Use
 		"outbounds": outbounds,
 	}
 
-	inbound := buildInbound(nc, users, tc)
+	inbound := buildInbound(nc, users, tc, kcfg.AcceptProxyProtocol)
 	if inbound != nil {
 		cfg["inbounds"] = []M{inbound}
 	} else {
@@ -197,7 +197,7 @@ func xrayLogLevel(singboxLevel string) string {
 	}
 }
 
-func buildInbound(nc *model.NodeSpec, users []model.UserSpec, tc kernel.TLSCert) M {
+func buildInbound(nc *model.NodeSpec, users []model.UserSpec, tc kernel.TLSCert, acceptProxyProtocol bool) M {
 	listenAddr := "::"
 	if nc.ListenIP != "" {
 		listenAddr = nc.ListenIP
@@ -222,7 +222,7 @@ func buildInbound(nc *model.NodeSpec, users []model.UserSpec, tc kernel.TLSCert)
 	case "trojan":
 		return buildTrojan(base, nc, users, tc)
 	case "shadowsocks":
-		return buildShadowsocks(base, nc, users)
+		return buildShadowsocks(base, nc, users, acceptProxyProtocol)
 	case "socks":
 		return buildSocks(base, users)
 	case "http":
@@ -316,7 +316,12 @@ var ss2022Methods = map[string]ss2022Config{
 	"2022-blake3-chacha20-poly1305": {"2022-blake3-chacha20-poly1305", 32},
 }
 
-func buildShadowsocks(base M, nc *model.NodeSpec, users []model.UserSpec) M {
+func buildShadowsocks(base M, nc *model.NodeSpec, users []model.UserSpec, acceptProxyProtocol bool) M {
+	if acceptProxyProtocol {
+		sockopt := base["streamSettings"].(M)["sockopt"].(M)
+		sockopt["acceptProxyProtocol"] = true
+	}
+
 	ss2022, isSS2022 := ss2022Methods[nc.Cipher]
 
 	clients := make([]M, 0, len(users))

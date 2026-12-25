@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"reflect"
 	"testing"
 
 	"github.com/cedar2025/xboard-node/internal/config"
@@ -430,6 +431,42 @@ func TestBuildConfig_StatsEnabled(t *testing.T) {
 	}
 	if v, ok := level0["statsUserDownlink"]; !ok || v != true {
 		t.Error("statsUserDownlink not enabled")
+	}
+}
+
+func TestBuildConfig_ShadowsocksProxyProtocol(t *testing.T) {
+	for _, cipher := range []string{"aes-128-gcm", "2022-blake3-aes-128-gcm"} {
+		t.Run(cipher, func(t *testing.T) {
+			nc := &model.NodeSpec{Protocol: "shadowsocks", ServerPort: 8388, Cipher: cipher}
+			cfg := buildConfig(testKernelCfg, nc, testUsers, kernel.TLSCert{})
+			sockopt := cfg["inbounds"].([]M)[0]["streamSettings"].(M)["sockopt"].(M)
+			if !reflect.DeepEqual(sockopt, M{"reusePort": true}) {
+				t.Fatalf("unexpected default sockopt: %v", sockopt)
+			}
+
+			enabled := testKernelCfg
+			enabled.AcceptProxyProtocol = true
+			got := buildConfig(enabled, nc, testUsers, kernel.TLSCert{})
+			sockopt["acceptProxyProtocol"] = true
+			if !reflect.DeepEqual(got, cfg) {
+				t.Error("enabling Proxy Protocol should only add sockopt.acceptProxyProtocol")
+			}
+		})
+	}
+}
+
+func TestBuildConfig_LocalProxyProtocolDoesNotAffectOtherProtocols(t *testing.T) {
+	enabled := testKernelCfg
+	enabled.AcceptProxyProtocol = true
+	for _, protocol := range []string{"vmess", "vless", "trojan"} {
+		for _, panelSetting := range []bool{false, true} {
+			nc := model.NodeSpec{Protocol: protocol, ServerPort: 443, TLS: 1, AcceptProxyProtocol: panelSetting}
+			want := buildConfig(testKernelCfg, &nc, testUsers, kernel.TLSCert{})
+			got := buildConfig(enabled, &nc, testUsers, kernel.TLSCert{})
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("local switch changed %s with panel setting %t", protocol, panelSetting)
+			}
+		}
 	}
 }
 

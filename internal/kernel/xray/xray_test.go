@@ -10,10 +10,10 @@ import (
 	"github.com/cedar2025/xboard-node/internal/model"
 	appstats "github.com/xtls/xray-core/app/stats"
 	"github.com/xtls/xray-core/common/buf"
-	"github.com/xtls/xray-core/transport"
 	xrayCore "github.com/xtls/xray-core/core"
 	featurebandwidth "github.com/xtls/xray-core/features/bandwidth"
 	xraystats "github.com/xtls/xray-core/features/stats"
+	"github.com/xtls/xray-core/transport"
 	"golang.org/x/time/rate"
 )
 
@@ -169,8 +169,6 @@ func TestXraySetSpeedLimitFuncUsesPatchedCorePath(t *testing.T) {
 	}
 }
 
-
-
 func TestXrayCloseUserConnectionsResolvesUUID(t *testing.T) {
 	ld := newTestDispatcher()
 	x := New(config.KernelConfig{Type: "xray"})
@@ -182,8 +180,8 @@ func TestXrayCloseUserConnectionsResolvesUUID(t *testing.T) {
 
 	writer1 := &interruptTestWriter{Writer: buf.Discard}
 	writer2 := &interruptTestWriter{Writer: buf.Discard}
-	ld.trackLink(&transport.Link{Reader: nopReader{}, Writer: writer1}, userEmail(1), "1.1.1.1")
-	ld.trackLink(&transport.Link{Reader: nopReader{}, Writer: writer2}, userEmail(2), "2.2.2.2")
+	ld.trackLink(t.Context(), &transport.Link{Reader: nopReader{}, Writer: writer1}, userEmail(1), "1.1.1.1")
+	ld.trackLink(t.Context(), &transport.Link{Reader: nopReader{}, Writer: writer2}, userEmail(2), "2.2.2.2")
 
 	if err := x.CloseUserConnections(context.Background(), "uuid-1"); err != nil {
 		t.Fatalf("CloseUserConnections() error = %v", err)
@@ -206,7 +204,6 @@ func TestXrayCapabilities(t *testing.T) {
 		t.Fatalf("unexpected force-close xray capabilities: %+v", caps)
 	}
 }
-
 
 func TestNewlyLimitedUsersDetectsUnlimitedToLimitedTransitions(t *testing.T) {
 	oldUsers := []model.UserSpec{
@@ -301,7 +298,6 @@ func TestXrayUpdateBandwidthLimitsWritesPatchedCoreFeature(t *testing.T) {
 	}
 }
 
-
 func TestXrayUpdateBandwidthLimitsUsesSpeedLimitFunc(t *testing.T) {
 	inst := new(xrayCore.Instance)
 	bm := featurebandwidth.New()
@@ -324,7 +320,6 @@ func TestXrayUpdateBandwidthLimitsUsesSpeedLimitFunc(t *testing.T) {
 	}
 }
 
-
 func TestXrayUpdateBandwidthLimitsFallsBackToUserSpeed(t *testing.T) {
 	inst := new(xrayCore.Instance)
 	bm := featurebandwidth.New()
@@ -339,7 +334,6 @@ func TestXrayUpdateBandwidthLimitsFallsBackToUserSpeed(t *testing.T) {
 		t.Fatal("expected fallback limiter derived from user speed")
 	}
 }
-
 
 func TestXrayUpdateUsersLimitOnlyRefreshesDispatcherAndBandwidth(t *testing.T) {
 	x := New(config.KernelConfig{Type: "xray"})

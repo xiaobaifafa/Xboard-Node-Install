@@ -838,8 +838,8 @@ github.com/x448/float16 v0.8.4/go.mod h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcY
 github.com/xdg/scram v0.0.0-20180814205039-7eeb5667e42c/go.mod h1:lB8K/P019DLNhemzwFU4jHLhdvlE6uDZjXFejJXr49I=
 github.com/xdg/stringprep v0.0.0-20180714160509-73f8eece6fdc/go.mod h1:Jhud4/sHMO4oL310DaZAKk9ZaJ08SJfe+sJh0HrGL1Y=
 github.com/xiang90/probing v0.0.0-20190116061207-43a291ad63a2/go.mod h1:UETIi67q53MR2AWcXfiuqkDkRtnGDLqkBTpCHuJHxtU=
-github.com/xiaobaifafa/Xray-core v0.0.0-20261106224450-995924538bc0 h1:tl6Edkg5QSGCto8L022h6p5bd4iGur3YhPA/EiD4W6k=
-github.com/xiaobaifafa/Xray-core v0.0.0-20261106224450-995924538bc0/go.mod h1:OXMlhBloFry8mw0KwWLWLd3RQyXJzEYsCGlgsX36h60=
+github.com/xiaobaifafa/Xray-core v0.0.0-20261226110348-d351e8b7d7f1 h1:5RQj8XII5OEL/jBbl1RjiY17kJItDXsca4WWprmsWkU=
+github.com/xiaobaifafa/Xray-core v0.0.0-20261226110348-d351e8b7d7f1/go.mod h1:OXMlhBloFry8mw0KwWLWLd3RQyXJzEYsCGlgsX36h60=
 github.com/xiaobaifafa/split-anytls v1.0.3-proto.0.20261221134733-a13ac5310185 h1:34/xOgmYhqnhIY3SVNo++j5vIYC0OH7wzudHFrU3nQ8=
 github.com/xiaobaifafa/split-anytls v1.0.3-proto.0.20261221134733-a13ac5310185/go.mod h1:+zym+onW++LpHVcEwr9iOTjCnM+yY9XCi/RFRu0AxTI=
 github.com/xtls/reality v0.0.0-20260322125925-9234c772ba8f h1:iy2JRioxmUpoJ3SzbFPyTxHZMbR/rSHP7dOOgYaq1O8=

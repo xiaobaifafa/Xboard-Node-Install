@@ -66,17 +66,31 @@ type Service struct {
 	// pullResults delivers async pullViaAPI results back to the main goroutine.
 	pullResults chan pullResult
 
-	wsClient         controlplane.PushClient        // Push client (nil if push is not enabled)
-	wsEvents         chan controlplane.Event        // receives data events from push transport
-	wsStatusCh       chan controlplane.StatusChange // receives push connectivity notifications
-	wsCancel         context.CancelFunc             // cancels the WS client goroutine
-	wsDisconnectAt   time.Time                      // when WS last disconnected (zero if connected)
+	wsClient   controlplane.PushClient        // Push client (nil if push is not enabled)
+	wsEvents   chan controlplane.Event        // receives data events from push transport
+	wsStatusCh chan controlplane.StatusChange // receives push connectivity notifications
+	// Device scheduling and WS results are owned by the service loop.
+	deviceTimer   *time.Timer
+	deviceWrite   <-chan error
+	pendingHash   string
+	forceDevices  bool
+	lastWS        deviceDelivery
+	lastHTTP      atomic.Pointer[deviceDelivery] // HTTP writes finish on a worker.
+	trackFailures int
+
+	wsCancel         context.CancelFunc // cancels the WS client goroutine
+	wsDisconnectAt   time.Time          // when WS last disconnected (zero if connected)
 	wsResyncPending  atomic.Bool
 	machineMailbox   *controlplane.NodeMailbox
 	machineMailboxCh <-chan struct{}
 
 	// metricsMu: lastUsers, lastConfig, wsClient, wsDisconnectAt (buildMetrics vs main loop).
 	metricsMu sync.RWMutex
+}
+
+type deviceDelivery struct {
+	hash   string
+	sentAt time.Time
 }
 
 // pullResult carries the outcome of an async pullViaAPI back to the main goroutine.
@@ -190,7 +204,7 @@ func (s *Service) Run(ctx context.Context) error {
 	pullInterval := time.Duration(s.pullInterval) * time.Second
 	reportTicker := time.NewTicker(pushInterval)
 	pullTicker := time.NewTicker(pullInterval)
-	deviceReportTicker := time.NewTicker(time.Duration(s.cfg.Node.DeviceReportInterval) * time.Second)
+	s.deviceTimer = time.NewTimer(s.deviceHeartbeat())
 
 	// WS discovery: when in REST-only mode, periodically re-handshake to check
 	// if WS has been enabled. When WS is disconnected for too long, re-check
@@ -200,7 +214,7 @@ func (s *Service) Run(ctx context.Context) error {
 	defer trackTicker.Stop()
 	defer reportTicker.Stop()
 	defer pullTicker.Stop()
-	defer deviceReportTicker.Stop()
+	defer s.deviceTimer.Stop()
 	defer wsDiscoveryTicker.Stop()
 
 	s.startWSClient(ctx)
@@ -217,8 +231,10 @@ func (s *Service) Run(ctx context.Context) error {
 		case <-reportTicker.C:
 			s.pushReportAsync()
 
-		case <-deviceReportTicker.C:
-			s.reportDevices()
+		case <-s.deviceTimer.C:
+			s.sendDeviceBatch(time.Now())
+		case err := <-s.deviceWrite:
+			s.finishDeviceWrite(err, time.Now())
 
 		case <-pullTicker.C:
 			// When WebSocket is connected, skip REST polling entirely.
@@ -447,6 +463,8 @@ func (s *Service) wsMetrics() map[string]interface{} {
 func (s *Service) handleWSStatus(ctx context.Context, status controlplane.StatusChange) {
 	if status.NeedsResync {
 		s.requestWSResync(ctx, "drop_detected")
+		// An inbound event overflow is not a new socket.
+		return
 	}
 	if status.Connected {
 		s.metricsMu.Lock()
@@ -458,6 +476,11 @@ func (s *Service) handleWSStatus(ctx context.Context, status controlplane.Status
 		} else {
 			nlog.Core().Info("ws connected")
 		}
+		// Do not wait for a result from the previous socket. Its result
+		// channel is buffered so retiring the old queue cannot block.
+		s.deviceWrite = nil
+		s.forceDevices = true
+		s.sendDeviceBatch(time.Now())
 		// After reconnect, proactively pull once to ensure we haven't missed
 		// any updates during the disconnection window.
 		s.pullViaAPIAsync(ctx)
@@ -940,16 +963,26 @@ func (s *Service) applyChanges(ctx context.Context, configChanged, usersChanged 
 }
 
 func (s *Service) trackAndEnforce(ctx context.Context) {
+	// Check for changes at sampling time, independently of HTTP pushes.
+	defer func() { s.sendDeviceBatch(time.Now()) }()
 	if !s.kernel.IsRunning() {
+		s.trackFailures = 0
+		s.tracker.Process(nil, nil, 0)
 		return
 	}
 
 	traffic, aliveIPs, connCount, err := s.kernel.GetUserTraffic(ctx)
 	if err != nil {
-		nlog.Core().Debug("get user traffic failed", "error", err)
+		s.trackFailures++
+		if s.trackFailures == 3 || s.trackFailures%30 == 0 {
+			nlog.Core().Warn("repeated kernel sampling failures, retaining last snapshot", "failures", s.trackFailures, "error", err)
+		} else {
+			nlog.Core().Debug("get user traffic failed", "error", err)
+		}
 		return
 	}
 
+	s.trackFailures = 0
 	s.tracker.Process(traffic, aliveIPs, connCount)
 
 	// Only log stats if there's actual traffic or connections
@@ -972,14 +1005,15 @@ func (s *Service) pushReportAsync() {
 		nlog.Core().Debug("push already in progress, skipping")
 		return
 	}
-	if s.pushBackoff.shouldSkip() {
+	// An offline device report must retry on the very next HTTP tick.
+	if s.pushBackoff.shouldSkip() && s.wsConnected() {
 		nlog.Core().Debug("skipping report due to backoff")
 		s.pushActive.Store(false)
 		return
 	}
 
 	traffic := s.tracker.FlushTraffic()
-	aliveIPs := s.tracker.FlushAliveIPs()
+	aliveIPs, hash := s.httpDevices()
 	online := s.tracker.CurrentOnline()
 	status := monitor.Collect()
 	metrics := s.buildMetrics(status)
@@ -992,11 +1026,11 @@ func (s *Service) pushReportAsync() {
 			if len(traffic) > 0 {
 				s.tracker.RestoreTraffic(traffic)
 			}
-			if len(aliveIPs) > 0 {
-				s.tracker.RestoreAliveIPs(aliveIPs)
-			}
 			s.pushBackoff.onFailure()
 			return
+		}
+		if aliveIPs != nil {
+			s.lastHTTP.Store(&deviceDelivery{hash: hash, sentAt: time.Now()})
 		}
 		s.pushBackoff.onSuccess()
 		nlog.ReportPushed(len(traffic), len(online))
@@ -1009,7 +1043,7 @@ func (s *Service) pushReportSync() {
 		return
 	}
 	traffic := s.tracker.FlushTraffic()
-	aliveIPs := s.tracker.FlushAliveIPs()
+	aliveIPs, hash := s.httpDevices()
 	online := s.tracker.CurrentOnline()
 	status := monitor.Collect()
 	metrics := s.buildMetrics(status)
@@ -1017,6 +1051,8 @@ func (s *Service) pushReportSync() {
 
 	if err := s.sink.Report(controlplane.ReportPayload{Traffic: traffic, Alive: aliveIPs, Online: online, CPU: status.CPU, Mem: [2]uint64{status.MemTotal, status.MemUsed}, Swap: [2]uint64{status.SwapTotal, status.SwapUsed}, Disk: [2]uint64{status.DiskTotal, status.DiskUsed}, Metrics: metrics}); err != nil {
 		nlog.Core().Warn("failed to push final report", "error", err)
+	} else if aliveIPs != nil {
+		s.lastHTTP.Store(&deviceDelivery{hash: hash, sentAt: time.Now()})
 	}
 }
 
@@ -1131,25 +1167,56 @@ func computeUserHash(users []model.UserSpec) string {
 
 // 鈹€鈹€鈹€ Device management 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
-// sendDeviceBatch reports local device snapshot to panel via WS.
-func (s *Service) sendDeviceBatch() {
-	if s.wsClient == nil || !s.wsClient.IsConnected() {
-		return
-	}
-
-	devices := s.tracker.FlushAliveIPs()
-	// FlushAliveIPs returns nil if no changes since last flush
-	if devices == nil {
-		nlog.Core().Debug("device snapshot unchanged, skipping")
-		return
-	}
-	s.sink.ReportDevices(s.wsClient, devices)
-	nlog.Core().Debug("device snapshot sent", "users", len(devices))
+func (s *Service) wsConnected() bool {
+	return s.wsClient != nil && s.wsClient.IsConnected()
 }
 
-// reportDevices periodically reports device snapshot to panel.
-func (s *Service) reportDevices() {
-	s.sendDeviceBatch()
+// HTTP reports keep traffic and online regardless of who owns device reports.
+// The fallback is a full snapshot on every HTTP tick, including an empty map.
+func (s *Service) httpDevices() (map[int][]string, string) {
+	if s.wsConnected() {
+		return nil, ""
+	}
+	return s.tracker.SnapshotAliveIPs(), s.tracker.AliveIPsHash()
+}
+
+func (s *Service) deviceHeartbeat() time.Duration {
+	return time.Duration(s.cfg.Node.DeviceReportInterval) * time.Second
+}
+
+func (s *Service) sendDeviceBatch(now time.Time) {
+	if !s.wsConnected() || s.deviceWrite != nil || !s.sink.SupportsDeviceReports() {
+		return
+	}
+	hash := s.tracker.AliveIPsHash()
+	if !s.forceDevices && !s.lastWS.sentAt.IsZero() && hash == s.lastWS.hash &&
+		now.Sub(s.lastWS.sentAt) < s.deviceHeartbeat() {
+		return
+	}
+
+	s.pendingHash = hash
+	s.deviceWrite = s.sink.ReportDevices(s.wsClient, s.tracker.SnapshotAliveIPs())
+	if s.deviceWrite == nil {
+		s.finishDeviceWrite(fmt.Errorf("device snapshot not queued"), now)
+	}
+}
+
+func (s *Service) finishDeviceWrite(err error, now time.Time) {
+	s.deviceWrite = nil
+	if s.deviceTimer != nil {
+		s.deviceTimer.Reset(s.deviceHeartbeat())
+	}
+	// Even a failed forced resend of an unchanged snapshot needs a retry.
+	s.forceDevices = err != nil
+	if err != nil {
+		nlog.Core().Warn("device report failed, retrying next cycle", "error", err)
+		return
+	}
+	s.lastWS = deviceDelivery{hash: s.pendingHash, sentAt: now}
+	// Coalesce samples taken while the socket write was in flight.
+	if s.tracker.AliveIPsHash() != s.pendingHash {
+		s.sendDeviceBatch(now)
+	}
 }
 
 // 鈹€鈹€鈹€ Runtime validation 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€

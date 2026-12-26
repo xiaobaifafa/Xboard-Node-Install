@@ -7,6 +7,9 @@
 #   token: "your-api-key"
 #   node_id: 1
 
+# node:
+#   device_report_interval: 60  # WS heartbeat in seconds (1-120). Changes are sent on the next sample.
+
 # ── Multiple instances ──
 # kernel:
 #   type: "singbox"

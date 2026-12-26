@@ -4,7 +4,6 @@ package machine
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sync"
 	"time"
@@ -395,19 +394,9 @@ func (p *machineNodePush) IsConnected() bool {
 	return p.ws != nil && p.ws.IsConnected()
 }
 
-func (p *machineNodePush) SendDeviceReport(devices map[int][]string) {
+func (p *machineNodePush) SendDeviceReport(devices map[int][]string) <-chan error {
 	if p.ws == nil {
-		return
+		return nil
 	}
-	payload := map[string]interface{}{
-		"node_id": p.nodeID,
-	}
-	// Flatten into the standard format with node_id wrapper.
-	strDevices := make(map[string][]string, len(devices))
-	for uid, ips := range devices {
-		strDevices[fmt.Sprintf("%d", uid)] = ips
-	}
-	payload["devices"] = strDevices
-	data, _ := json.Marshal(payload)
-	p.ws.SendRaw(panel.WSEventReportDevices, data)
+	return p.ws.SendDeviceReportForNode(p.nodeID, devices)
 }

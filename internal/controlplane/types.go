@@ -62,7 +62,8 @@ type ReportPayload struct {
 type PushClient interface {
 	Run(ctx context.Context)
 	IsConnected() bool
-	SendDeviceReport(devices map[int][]string)
+	// The result arrives after WriteJSON. A nil channel means enqueue failed.
+	SendDeviceReport(devices map[int][]string) <-chan error
 }
 
 type Source interface {
@@ -76,7 +77,7 @@ type Source interface {
 
 type Sink interface {
 	Report(payload ReportPayload) error
-	ReportDevices(push PushClient, devices map[int][]string)
+	ReportDevices(push PushClient, devices map[int][]string) <-chan error
 	SupportsReporting() bool
 	SupportsDeviceReports() bool
 }

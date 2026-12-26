@@ -20,6 +20,8 @@ singbox.json
 Thumbs.db
 
 # Go
+/go.work
+/go.work.sum
 vendor/
 config.json
 benchmark/

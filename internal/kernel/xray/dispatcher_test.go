@@ -255,8 +255,8 @@ func TestLimitDispatcher_CloseUserConnectionsOnlyTargetsOneUser(t *testing.T) {
 	link1 := &transport.Link{Reader: nopReader{}, Writer: writer1}
 	link2 := &transport.Link{Reader: nopReader{}, Writer: writer2}
 
-	ld.trackLink(link1, user1, "1.1.1.1")
-	ld.trackLink(link2, user2, "2.2.2.2")
+	ld.trackLink(t.Context(), link1, user1, "1.1.1.1")
+	ld.trackLink(t.Context(), link2, user2, "2.2.2.2")
 	ld.CloseUserConnections(user1)
 
 	if !writer1.interrupted.Load() {
@@ -284,7 +284,7 @@ func TestLimitDispatcher_TrackLinkPreservesReader(t *testing.T) {
 	origWriter := &closeTrackingWriter{Writer: buf.Discard, onClose: func() {}}
 	link := &transport.Link{Reader: origReader, Writer: origWriter}
 
-	ld.trackLink(link, email, "1.1.1.1")
+	ld.trackLink(t.Context(), link, email, "1.1.1.1")
 
 	if link.Reader != origReader {
 		t.Fatal("trackLink must not replace link.Reader")
@@ -303,7 +303,7 @@ func TestLimitDispatcher_CloseTrackingWriterReleasesConn(t *testing.T) {
 	}
 
 	link := &transport.Link{Reader: nopReader{}, Writer: buf.Discard}
-	ld.trackLink(link, email, "1.1.1.1")
+	ld.trackLink(t.Context(), link, email, "1.1.1.1")
 
 	if got := ld.connCount.Load(); got != 1 {
 		t.Fatalf("expected connCount=1 after tracking, got %d", got)

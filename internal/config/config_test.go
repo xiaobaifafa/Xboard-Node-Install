@@ -7,6 +7,16 @@ import (
 	"testing"
 )
 
+func TestDeviceHeartbeatDefaults(t *testing.T) {
+	for input, want := range map[int]int{0: 60, 30: 30, 120: 120, 300: 60, -1: 60} {
+		cfg := Config{Node: NodeConfig{DeviceReportInterval: input}}
+		cfg.setDefaultsFrom(t.TempDir())
+		if got := cfg.Node.DeviceReportInterval; got != want {
+			t.Fatalf("device_report_interval=%d: got %d, want %d", input, got, want)
+		}
+	}
+}
+
 func writeTemp(t *testing.T, content string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -329,7 +339,6 @@ kernel:
 		t.Fatal("expected error for standalone mode without users")
 	}
 }
-
 
 func TestLoadRoot_LegacyConfigNormalizesToSingleInstance(t *testing.T) {
 	path := writeTemp(t, `

@@ -1,8 +1,35 @@
 package tracker
 
 import (
+	"sync"
 	"testing"
 )
+
+func TestIndependentDeviceReaders(t *testing.T) {
+	tr := New()
+	ips := map[int]map[string]bool{1: {"192.0.2.1": true}}
+	tr.Process(nil, ips, 1)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for range 200 {
+			tr.Process(nil, ips, 1)
+		}
+	})
+	for range 2 {
+		wg.Go(func() {
+			for range 200 {
+				s := tr.SnapshotAliveIPs()
+				if len(s[1]) != 1 || s[1][0] != "192.0.2.1" {
+					t.Error("device map shared between readers")
+					return
+				}
+				s[1][0] = "changed"
+				delete(s, 1)
+			}
+		})
+	}
+	wg.Wait()
+}
 
 func TestProcess_InitialTraffic(t *testing.T) {
 	tr := New()
@@ -148,7 +175,7 @@ func TestRestoreTraffic_Additive(t *testing.T) {
 	}
 }
 
-func TestFlushAliveIPs(t *testing.T) {
+func TestSnapshotAliveIPs(t *testing.T) {
 	tr := New()
 	aliveIPs := map[int]map[string]bool{
 		1: {"1.1.1.1": true, "2.2.2.2": true},
@@ -156,7 +183,7 @@ func TestFlushAliveIPs(t *testing.T) {
 	}
 	tr.Process(map[int][2]int64{1: {100, 200}, 2: {30, 40}}, aliveIPs, 3)
 
-	flushed := tr.FlushAliveIPs()
+	flushed := tr.SnapshotAliveIPs()
 	if len(flushed[1]) != 2 {
 		t.Errorf("user 1 IPs: got %d, want 2", len(flushed[1]))
 	}
@@ -164,21 +191,27 @@ func TestFlushAliveIPs(t *testing.T) {
 		t.Errorf("user 2 IPs: got %d, want 1", len(flushed[2]))
 	}
 
-	// Without another Process call, hash is same → returns nil (skip duplicate)
-	flushed2 := tr.FlushAliveIPs()
-	if flushed2 != nil {
-		t.Errorf("expected nil on duplicate flush, got %v", flushed2)
+	hash := tr.AliveIPsHash()
+	flushed[1][0] = "changed"
+	delete(flushed, 2)
+	next := tr.SnapshotAliveIPs()
+	if len(next[2]) != 1 || next[1][0] == "changed" || tr.AliveIPsHash() != hash {
+		t.Fatal("snapshot aliases another reader or mutated the tracker")
+	}
+	tr.Process(nil, nil, 0)
+	if empty := tr.SnapshotAliveIPs(); empty == nil || len(empty) != 0 || tr.AliveIPsHash() == hash {
+		t.Fatalf("want fresh empty snapshot, got %#v", empty)
 	}
 }
 
-func TestFlushAliveIPs_DedupSameIP(t *testing.T) {
+func TestSnapshotAliveIPs_DedupSameIP(t *testing.T) {
 	tr := New()
 	aliveIPs := map[int]map[string]bool{
 		1: {"1.1.1.1": true},
 	}
 	tr.Process(map[int][2]int64{1: {100, 200}}, aliveIPs, 2)
 
-	flushed := tr.FlushAliveIPs()
+	flushed := tr.SnapshotAliveIPs()
 	if len(flushed[1]) != 1 {
 		t.Errorf("expected 1 IP, got %d", len(flushed[1]))
 	}

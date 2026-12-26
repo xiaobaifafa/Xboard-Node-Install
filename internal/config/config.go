@@ -114,7 +114,7 @@ type NodeConfig struct {
 	PushInterval         int `yaml:"push_interval"`
 	PullInterval         int `yaml:"pull_interval"`
 	TrackInterval        int `yaml:"track_interval"`         // sec, default 10
-	DeviceReportInterval int `yaml:"device_report_interval"` // sec, default 30
+	DeviceReportInterval int `yaml:"device_report_interval"` // WS snapshot heartbeat in seconds, default 60
 }
 
 // WSConfig holds WebSocket client tuning options.
@@ -139,12 +139,12 @@ type KernelConfig struct {
 	// For xray:     geoip.dat and geosite.dat.
 	// Defaults to config_dir when empty. You only need to set this if your
 	// geo database files live somewhere other than config_dir.
-	GeoDataDir       string `yaml:"geo_data_dir"`
-	SplitPeerID      uint8  `yaml:"split_peer_id"`
-	SplitMeshListen  string `yaml:"split_mesh_listen"`
-	SplitMeshRemote  string `yaml:"split_mesh_remote"`
-	SplitMeshSecret  string `yaml:"split_mesh_secret"`
-	SplitFallback    string `yaml:"split_fallback"`
+	GeoDataDir             string `yaml:"geo_data_dir"`
+	SplitPeerID            uint8  `yaml:"split_peer_id"`
+	SplitMeshListen        string `yaml:"split_mesh_listen"`
+	SplitMeshRemote        string `yaml:"split_mesh_remote"`
+	SplitMeshSecret        string `yaml:"split_mesh_secret"`
+	SplitFallback          string `yaml:"split_fallback"`
 	SplitPolicyFile        string `yaml:"split_policy_file"`
 	SplitPolicyCache       string `yaml:"split_policy_cache"`
 	SplitStrictPeerBinding bool   `yaml:"split_strict_peer_binding"`
@@ -672,8 +672,8 @@ func (c *Config) setDefaultsFrom(baseDir string) {
 	if c.Node.TrackInterval == 0 {
 		c.Node.TrackInterval = 10
 	}
-	if c.Node.DeviceReportInterval == 0 {
-		c.Node.DeviceReportInterval = 30
+	if c.Node.DeviceReportInterval <= 0 || c.Node.DeviceReportInterval > 120 {
+		c.Node.DeviceReportInterval = 60
 	}
 }
 

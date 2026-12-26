@@ -264,4 +264,4 @@ require (
 
 replace github.com/sagernet/sing-box => github.com/cedar2025/sing-box v1.14.0-alpha.2.0.20260316103356-2e665cb7e295
 
-replace github.com/xtls/xray-core => github.com/xiaobaifafa/Xray-core v0.0.0-20261106224450-995924538bc0
+replace github.com/xtls/xray-core => github.com/xiaobaifafa/Xray-core v0.0.0-20261226110348-d351e8b7d7f1

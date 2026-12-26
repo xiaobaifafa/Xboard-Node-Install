@@ -51,8 +51,8 @@ func limitDispatcherFactory(ctx context.Context, config interface{}) (interface{
 		return orig, nil
 	}
 	ld := &LimitDispatcher{
-		inner:      orig,
-		innerDisp:  inner,
+		inner:     orig,
+		innerDisp: inner,
 		activeIPs: make(map[string]map[string]int),
 	}
 	globalLimitDispatcher.Store(ld)
@@ -81,7 +81,7 @@ type LimitDispatcher struct {
 
 	// activeWriters tracks the writable pipe endpoint for each user's sessions.
 	// Interrupting these writers closes only that user's Xray pipe sessions.
-	connMu       sync.Mutex
+	connMu        sync.Mutex
 	activeWriters map[string]map[*closeTrackingWriter]struct{}
 
 	connCount atomic.Int64 // total active connections tracked by dispatcher
@@ -104,7 +104,7 @@ func (d *LimitDispatcher) Dispatch(ctx context.Context, dest net.Destination) (*
 	}
 
 	if email != "" {
-		d.trackLink(link, email, sourceIP)
+		d.trackLink(ctx, link, email, sourceIP)
 	}
 	return link, nil
 }
@@ -128,7 +128,7 @@ func (d *LimitDispatcher) DispatchLink(ctx context.Context, dest net.Destination
 
 		// Wrap before delegation because the inner dispatcher may start
 		// consuming the link immediately.
-		d.trackLink(link, email, sourceIP)
+		d.trackLink(ctx, link, email, sourceIP)
 	}
 	if err := d.innerDisp.DispatchLink(ctx, dest, link); err != nil {
 		if email != "" {
@@ -233,22 +233,23 @@ func (r *rateLimitReader) ReadMultiBuffer() (buf.MultiBuffer, error) {
 // trackLink records connection lifecycle without mutating xray-core owned
 // transport primitives. This keeps mux/XUDP compatible while still allowing
 // the dispatcher to release device-limit state when the link closes.
-func (d *LimitDispatcher) trackLink(link *transport.Link, email, sourceIP string) {
-	d.connCount.Add(1)
-
+func (d *LimitDispatcher) trackLink(ctx context.Context, link *transport.Link, email, sourceIP string) {
 	writer := &closeTrackingWriter{Writer: link.Writer}
 	writer.onClose = func() {
 		d.connMu.Lock()
-		if writers := d.activeWriters[email]; writers != nil {
-			delete(writers, writer)
-			if len(writers) == 0 {
-				delete(d.activeWriters, email)
-			}
+		writers := d.activeWriters[email]
+		if _, tracked := writers[writer]; !tracked {
+			d.connMu.Unlock()
+			return // ResetConns already retired this dispatcher.
 		}
+		delete(writers, writer)
+		if len(writers) == 0 {
+			delete(d.activeWriters, email)
+		}
+		d.connCount.Add(-1)
 		d.connMu.Unlock()
 
 		d.delConn(email, sourceIP)
-		d.connCount.Add(-1)
 	}
 
 	d.connMu.Lock()
@@ -259,6 +260,10 @@ func (d *LimitDispatcher) trackLink(link *transport.Link, email, sourceIP string
 		d.activeWriters[email] = make(map[*closeTrackingWriter]struct{})
 	}
 	d.activeWriters[email][writer] = struct{}{}
+	d.connCount.Add(1)
+	// Register before publishing the writer. An already-cancelled context
+	// can run release immediately, but onClose waits for connMu.
+	writer.stop = context.AfterFunc(ctx, writer.release)
 	d.connMu.Unlock()
 
 	link.Writer = writer
@@ -328,10 +333,14 @@ func (d *LimitDispatcher) ResetConns() {
 	d.mu.Unlock()
 
 	d.connMu.Lock()
+	for _, writers := range d.activeWriters {
+		for w := range writers {
+			w.stop()
+		}
+	}
 	d.activeWriters = make(map[string]map[*closeTrackingWriter]struct{})
-	d.connMu.Unlock()
-
 	d.connCount.Store(0)
+	d.connMu.Unlock()
 }
 
 // GetConnectionState returns dispatcher-tracked alive client IPs and connection count.
@@ -410,19 +419,28 @@ func (d *LimitDispatcher) delConn(email, sourceIP string) {
 type closeTrackingWriter struct {
 	buf.Writer
 	onClose func()
+	stop    func() bool
 	closed  atomic.Bool
 }
 
-func (w *closeTrackingWriter) Close() error {
+func (w *closeTrackingWriter) release() {
 	if w.closed.CompareAndSwap(false, true) {
 		w.onClose()
 	}
+}
+
+func (w *closeTrackingWriter) Close() error {
+	if w.stop != nil {
+		w.stop()
+	}
+	w.release()
 	return common.Close(w.Writer)
 }
 
 func (w *closeTrackingWriter) Interrupt() {
-	if w.closed.CompareAndSwap(false, true) {
-		w.onClose()
+	if w.stop != nil {
+		w.stop()
 	}
+	w.release()
 	common.Interrupt(w.Writer)
 }
